@@ -1,8 +1,6 @@
-import { preview } from './demo.js';
-import { readTracker, trackerId } from './sheet.js';
+import { readTracker } from './feed.js';
 
 const REFRESH_MS = 15000;
-const SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly';
 const PAGE_SIZE = 12;
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -19,7 +17,6 @@ const ICON = {
   users: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m2-15a3 3 0 0 1 0 6m4 9v-2a4 4 0 0 0-3-3.9"/>',
   warning: '<path d="M10.3 4.6 3 17a2 2 0 0 0 1.8 3h14.4a2 2 0 0 0 1.8-3L13.7 4.6a2 2 0 0 0-3.4 0ZM12 9v4m0 3h.01"/>',
   sheet: '<path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10Zm0 0v7h7M8 13h8m-8 4h8m-4-4v4"/>',
-  settings: '<circle cx="12" cy="12" r="3"/><path d="m10 4 1-1h2l1 1 .5 2 1.7 1 2-.6 1.7 1.7-.6 2 1 1.7 2 .5v2.4l-2 .5-1 1.7.6 2-1.7 1.7-2-.6-1.7 1-.5 2h-2.4l-.5-2-1.7-1-2 .6L4.5 19l.6-2-1-1.7-2-.5v-2.4l2-.5 1-1.7-.6-2 1.7-1.7 2 .6 1.7-1z" transform="translate(1 0) scale(.9)"/>',
   refresh: '<path d="M20 11a8 8 0 1 0-1.8 6m2-12v6h-6"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -44,10 +41,10 @@ const monthName = new Intl.DateTimeFormat('en-PH', { timeZone: 'UTC', month: 'lo
 const time = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit', second: '2-digit' });
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' });
 const state = {
-  data: preview, isDemo: true, year: preview.years[0].year, section: '',
-  view: 'overview', search: '', type: '', page: 0, token: '', sheet: '',
+  data: null, year: null, section: '',
+  view: 'overview', search: '', type: '', page: 0,
   calendarMonth: null, calendarDate: '',
-  deadline: 0, timer: 0, controller: null, loading: false, error: '', failures: 0,
+  timer: 0, loading: false, error: '', failures: 0,
 };
 
 function populate(element, options, selected) {
@@ -77,32 +74,36 @@ function selectView() {
   render();
 }
 
-function renderConnection() {
+function renderSyncStatus() {
   const status = $('sync-status');
-  status.dataset.status = state.isDemo ? 'demo' : state.error ? 'stale' : 'live';
-  status.lastElementChild.textContent = state.loading && state.isDemo ? 'Connecting…' :
-    state.isDemo ? 'Demo data' : state.error ? 'Sync paused' : 'Google Sheets live';
-  status.title = !state.isDemo && state.data.syncedAt ? `Last read ${time.format(new Date(state.data.syncedAt))} (Manila)` : '';
-  $('side-status').textContent = state.isDemo ? 'Demo data' : `Last read ${time.format(new Date(state.data.syncedAt))}`;
-  $('refresh').hidden = state.isDemo || !state.token;
+  const label = state.error ? 'Live update delayed' : state.data ? 'Google Sheets live' : 'Loading leave data…';
+  const lastRead = state.data ? `Last read ${time.format(new Date(state.data.syncedAt))}` : '';
+  status.dataset.status = state.error ? 'stale' : state.data ? 'live' : 'loading';
+  if (status.lastElementChild.textContent !== label) status.lastElementChild.textContent = label;
+  status.title = lastRead ? `${lastRead} (Manila)` : '';
+  $('side-status').textContent = lastRead || label;
   $('refresh').disabled = state.loading;
-  $('connect').lastElementChild.textContent = state.isDemo ? 'Connect Google Sheets' : 'Sheet connection';
   $('connection-message').hidden = !state.error;
   $('connection-message').textContent = state.error;
 }
 
 function render() {
-  const year = selectedYear();
   const [breadcrumb, title, description] = PAGE[state.view];
   $('breadcrumb').textContent = breadcrumb;
   $('page-title').textContent = title;
   $('page-description').textContent = description;
-  $('issue-badge').textContent = year.issues.length;
-  $('issue-badge').hidden = !year.issues.length;
   document.querySelectorAll('[data-view]').forEach(link => {
     if (link.dataset.view === state.view) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
+  $('period-filters').hidden = !state.data;
+  if (!state.data) {
+    renderSyncStatus();
+    return;
+  }
+  const year = selectedYear();
+  $('issue-badge').textContent = year.issues.length;
+  $('issue-badge').hidden = !year.issues.length;
 
   const employees = year.employees.filter(person => !state.section || person.section === state.section);
   const byId = new Map(employees.map(person => [person.id, person]));
@@ -122,7 +123,7 @@ function render() {
     if (selection) $(restore).setSelectionRange(...selection);
   }
   if (state.calendarDate) renderDateDialog(year, records);
-  renderConnection();
+  renderSyncStatus();
 }
 
 function metric(label, amount, detail, symbol, tone = '') {
@@ -156,7 +157,7 @@ function overview(year, employees, records) {
   <section class="card">
     <div class="table-head"><div><h2 class="card-title">Latest calendar entries</h2>
     <p class="card-detail">By leave date</p></div><a class="button" href="#log">View leave log ${icon('arrow')}</a></div>
-    ${entryTable(records.slice(0, 5), year.sheetId)}
+    ${entryTable(records.slice(0, 5))}
   </section>`;
 }
 
@@ -266,11 +267,6 @@ function employeeCell(person) {
   return `<div class="employee"><span class="avatar" data-shade="${shade}" aria-hidden="true">${escape(initials)}</span>${escape(person.name)}</div>`;
 }
 
-function cellLink(sheetId, cell) {
-  if (state.isDemo || !Number.isInteger(sheetId) || !/^[A-Z]+\d+$/.test(cell)) return escape(cell);
-  return `<a class="sheet-link" href="${escape(state.data.url)}#gid=${sheetId}&amp;range=${cell}" target="_blank" rel="noopener">${cell}</a>`;
-}
-
 function table(headers, rows, message) {
   if (!rows.length) return `<p class="empty">${escape(message)}</p>`;
   return `<div class="table-scroll" tabindex="0" aria-label="Scrollable table"><table><thead><tr>
@@ -282,13 +278,13 @@ function leaveTypeBadge(record) {
   return `<span class="badge"><i class="dot" style="--dot:${safeColor(record.color)}"></i>${escape(record.type)}</span>`;
 }
 
-function entryTable(records, sheetId) {
+function entryTable(records) {
   return table(['Employee', 'Section', 'Leave type', 'Date', 'Amount', 'Sheet cell'], records.map(record => [
     employeeCell(record.employee), escape(record.employee.section),
     leaveTypeBadge(record),
     dates.format(new Date(record.date)),
     record.hours === null ? '1 day' : `${format.format(record.hours)} ${record.hours === 1 ? 'hour' : 'hours'}`,
-    cellLink(sheetId, record.cell),
+    escape(record.cell),
   ]), 'No calendar marks for this selection.');
 }
 
@@ -317,7 +313,7 @@ function log(year, records) {
   return `<section class="card">
     <div class="table-head"><h2 class="card-title">Calendar entries</h2><div class="list-filters">
     ${searchBox('Search entries')}<label><span class="sr-only">Leave type</span><select id="type">${options.join('')}</select></label></div></div>
-    ${showPage(matches, 'entry', page => entryTable(page, year.sheetId))}
+    ${showPage(matches, 'entry', entryTable)}
   </section>`;
 }
 
@@ -346,121 +342,42 @@ function issuesPage(year) {
   return `<section class="card"><div class="table-head"><div><h2 class="card-title">Review calendar cells</h2>
     <p class="card-detail">Issues apply to the whole year tab. A marked cell with an unclear date, type or amount is excluded from totals.</p></div></div>
     ${showPage(year.issues, 'issue', page => table(['Sheet cell', 'Issue'], page.map(issue =>
-      [cellLink(year.sheetId, issue.cell), escape(issue.message)]), 'No issues found for this year.'))}
+      [escape(issue.cell), escape(issue.message)]), 'No issues found for this year.'))}
     </section>`;
 }
 
 function schedule() {
   clearTimeout(state.timer);
-  if (document.hidden || !state.token) return;
+  if (document.hidden) return;
   const delay = state.failures ? Math.min(60000, REFRESH_MS * 2 ** (state.failures - 1)) : REFRESH_MS;
   state.timer = setTimeout(sync, delay);
 }
 
 async function sync() {
-  if (!state.token || state.loading) return;
-  if (Date.now() >= state.deadline) {
-    state.token = '';
-    state.error = 'Google access expired. Reconnect to continue live updates.';
-    renderConnection();
-    return;
-  }
-  const controller = new AbortController();
-  state.controller = controller;
+  if (state.loading) return;
   state.loading = true;
-  renderConnection();
+  renderSyncStatus();
   try {
-    const snapshot = await readTracker(state.sheet, state.token, AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]));
-    if (controller.signal.aborted) return;
-    if (!snapshot.years.length) throw new Error('No calendar data was returned by Google.');
-    const nextYears = JSON.stringify(snapshot.years);
-    const changed = state.isDemo || nextYears !== JSON.stringify(state.data.years);
-    if (state.isDemo) {
-      state.year = Number(today.format(new Date()).slice(0, 4));
-      state.calendarMonth = null;
-      state.page = 0;
-    }
+    const snapshot = await readTracker(AbortSignal.timeout(20000));
+    const changed = !state.data || JSON.stringify(snapshot.years) !== JSON.stringify(state.data.years);
     state.data = snapshot;
-    state.isDemo = false;
     state.failures = 0;
     state.error = '';
     if (changed) render();
   } catch (err) {
-    if (controller.signal.aborted) return;
     state.failures++;
-    if ([401, 403, 404].includes(err.status)) state.token = '';
-    const offline = err.name === 'TypeError' || err.name === 'TimeoutError';
-    state.error = offline ? 'Could not reach Google Sheets. The dashboard will retry automatically.' : err.message;
-    if (!state.isDemo) state.error += ' Showing the last successful read.';
+    state.error = err.name === 'TypeError' || err.name === 'TimeoutError'
+      ? 'Could not reach the leave feed.' : err.message;
+    state.error += state.data ? ' Showing the last successful read while the dashboard retries.'
+      : ' The dashboard will retry automatically.';
   } finally {
-    if (state.controller === controller) {
-      state.controller = null;
-      state.loading = false;
-      renderConnection();
-      schedule();
-    }
+    state.loading = false;
+    renderSyncStatus();
+    schedule();
   }
 }
 
-function resetConnection() {
-  state.controller?.abort();
-  clearTimeout(state.timer);
-  Object.assign(state, {
-    data: preview, isDemo: true, year: preview.years[0].year, section: '', page: 0,
-    calendarMonth: null,
-    sheet: '', token: '', error: '', failures: 0, controller: null, loading: false,
-  });
-  render();
-}
-
-function authError(message) {
-  $('auth-error').textContent = message;
-  $('auth-error').hidden = false;
-}
-
-function connect(event) {
-  event.preventDefault();
-  $('auth-error').hidden = true;
-  const oauth = window.google?.accounts?.oauth2;
-  if (!oauth) return authError('Google sign-in did not load. Reload the page and try again.');
-  let id;
-  try { id = trackerId($('sheet-link').value); }
-  catch (err) { return authError(err.message); }
-  const clientId = $('client-id').value.trim();
-  if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(clientId)) return authError('Enter a valid Google OAuth web client ID.');
-  const client = oauth.initTokenClient({
-    client_id: clientId,
-    scope: SCOPE,
-    callback(response) {
-      if (response.error || !response.access_token || !oauth.hasGrantedAllScopes(response, SCOPE)) {
-        return authError('Google Sheets read access was not granted. Choose an account and allow read access to continue.');
-      }
-      resetConnection();
-      Object.assign(state, { sheet: id, token: response.access_token, deadline: Date.now() + Number(response.expires_in) * 1000 });
-      try { localStorage.setItem('cdd-leave-settings', JSON.stringify({ sheet: id, clientId })); } catch { /* Connection still works. */ }
-      $('connection-dialog').close();
-      sync();
-    },
-    error_callback(error) {
-      authError(error.type === 'popup_failed_to_open' ? 'Allow the Google sign-in popup and try again.' : 'Google sign-in closed before the connection finished.');
-    },
-  });
-  client.requestAccessToken({ prompt: state.sheet === id ? '' : 'select_account' });
-}
-
 document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon); });
-$('site-origin').textContent = location.origin;
-try {
-  const settings = JSON.parse(localStorage.getItem('cdd-leave-settings')) || {};
-  if (settings.sheet) $('sheet-link').value = `https://docs.google.com/spreadsheets/d/${settings.sheet}/edit`;
-  if (settings.clientId) $('client-id').value = settings.clientId;
-} catch { /* Settings are optional. */ }
-document.querySelectorAll('[data-connect]').forEach(button => button.addEventListener('click', () => {
-  $('auth-error').hidden = true;
-  $('disconnect').hidden = state.isDemo && !state.token;
-  $('connection-dialog').showModal();
-}));
-$('close-dialog').addEventListener('click', () => $('connection-dialog').close());
 $('close-date-dialog').addEventListener('click', () => $('date-dialog').close());
 $('date-dialog').addEventListener('close', () => {
   const trigger = $(`day-${state.calendarDate}`);
@@ -468,11 +385,6 @@ $('date-dialog').addEventListener('close', () => {
   $('date-dialog-content').replaceChildren();
   trigger?.focus({ preventScroll: true });
 });
-$('disconnect').addEventListener('click', () => {
-  resetConnection();
-  $('connection-dialog').close();
-});
-$('connection-form').addEventListener('submit', connect);
 $('refresh').addEventListener('click', () => { clearTimeout(state.timer); sync(); });
 $('year').addEventListener('change', event => {
   state.year = Number(event.target.value);
@@ -529,3 +441,4 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('hashchange', selectView);
 selectView();
+sync();

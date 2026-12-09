@@ -2,24 +2,22 @@
 
 A static GitHub Pages dashboard for the CDD Leave Tracker in Google Sheets. Staff maintain the tracker in Sheets. The dashboard reads the calendar and refreshes every 15 seconds while its tab is visible. It also refreshes on return to the tab and when you click the refresh button.
 
-The site opens with fictional demo data until you connect Google Sheets. GitHub hosts the website files. Google handles sign-in and checks which accounts can open the spreadsheet. The app has no database or server. It stores the sheet ID and OAuth client ID in browser settings for convenience. Access tokens and live data stay in memory until you disconnect or close the page.
+The public dashboard reads a Google Apps Script feed automatically. GitHub Pages hosts the website files, and Google Sheets is the only data store. The feed returns the calendar, employee names, sections, leave and absence marks, and data-quality messages. The spreadsheet ID stays in the script configuration.
 
 ## Open the dashboard
 
 [CDD Leave Monitor](https://cyvess.github.io/leave-monitoring-system/)
 
-1. Click **Connect Google Sheets**.
-2. Enter the tracker link and a Google OAuth **Web application** client ID.
-3. Continue with a Google account that already has access to the tracker. Grant read access when prompted.
+The dashboard loads the tracker when opened. Choose a year and section, then select a date to see the employees on leave.
 
-## Set up Google sign-in
+## Maintain the feed
 
-1. In your Google Cloud project, [enable the Google Sheets API](https://console.cloud.google.com/apis/library/sheets.googleapis.com).
-2. Set up your OAuth consent screen in [Google Auth Platform](https://console.cloud.google.com/auth/overview). For an external app in testing, add the Google accounts that will use the dashboard under **Audience**. For a Workspace-only deployment, configure the audience according to your organization's Google Workspace settings.
-3. Create a **Web application** OAuth client under **Clients**. Add `https://cyvess.github.io` as an **Authorized JavaScript origin**. Enter the origin without the repository path.
-4. Copy the client ID into the dashboard. The app requests the Google Sheets read-only scope and makes requests for the spreadsheet you enter. Keep the sheet restricted to the Google accounts that should see it.
+1. Add `feed/Code.gs` and `feed/appsscript.json` to a standalone Google Apps Script project. The manifest enables the Sheets service with read-only access.
+2. In the script's **Project Settings → Script Properties**, set `TRACKER_SHEET_ID` to the ID of the source workbook.
+3. Deploy as a **Web app** with **Execute as** set to the script owner and **Who has access** set to **Anyone**. The owner approves Google Sheets read access once.
+4. Set `FEED_URL` in `docs/feed.js` to the deployment's `/exec` URL. When changing the feed code, edit the existing Apps Script deployment and choose a new version to keep the URL.
 
-[Google's browser OAuth setup guide](https://developers.google.com/identity/oauth2/web/guides/get-google-api-clientid)
+[Google's Apps Script deployment guide](https://developers.google.com/apps-script/guides/web)
 
 ## How calendar entries are read
 
@@ -35,4 +33,4 @@ The site opens with fictional demo data until you connect Google Sheets. GitHub 
 python -m http.server 8000 --bind 127.0.0.1 --directory docs
 ```
 
-Open [the local preview](http://127.0.0.1:8000/). To test Google sign-in locally, add the matching local JavaScript origin to your OAuth client. GitHub Pages serves the `docs` folder on `main`.
+Open [the local preview](http://127.0.0.1:8000/). GitHub Pages serves the `docs` folder on `main`.

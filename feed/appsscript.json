@@ -1,0 +1,9 @@
+{
+  "timeZone": "Asia/Manila",
+  "dependencies": {
+    "enabledAdvancedServices": [{ "userSymbol": "Sheets", "version": "v4", "serviceId": "sheets" }]
+  },
+  "oauthScopes": ["https://www.googleapis.com/auth/spreadsheets.readonly"],
+  "exceptionLogging": "STACKDRIVER",
+  "runtimeVersion": "V8"
+}
