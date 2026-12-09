@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>CDD Leave Monitor</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="#overview">
+        <span class="brand-mark" data-icon="calendar"></span>
+        <span>Leave Monitor<small>CDD Leave Tracker</small></span>
+      </a>
+      <nav aria-label="Dashboard">
+        <a href="#overview" data-view="overview"><span data-icon="overview"></span>Overview</a>
+        <a href="#log" data-view="log"><span data-icon="list"></span>Leave log</a>
+        <a href="#employees" data-view="employees"><span data-icon="users"></span>Employees</a>
+        <a href="#issues" data-view="issues"><span data-icon="warning"></span>Sheet issues<span id="issue-badge" class="nav-count" hidden></span></a>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="source-mark" data-icon="sheet"></div>
+        <div><strong>Google Sheets</strong><small id="side-status">Demo data</small></div>
+        <button class="source-button" type="button" data-connect title="Connection settings" aria-label="Connection settings" data-icon="settings"></button>
+      </div>
+    </aside>
+    <main>
+      <div class="topbar">
+        <div class="breadcrumb"><span>Leave Monitor</span><span class="slash">/</span><strong id="breadcrumb">Overview</strong></div>
+        <div class="top-actions">
+          <span id="sync-status" class="connection-status" role="status"><i></i><span>Demo data</span></span>
+          <button id="refresh" class="button icon-button" type="button" title="Refresh now" aria-label="Refresh now" data-icon="refresh" hidden></button>
+          <button id="connect" class="button primary" type="button" data-connect><span data-icon="sheet"></span><span>Connect Google Sheets</span></button>
+        </div>
+      </div>
+      <div class="content">
+        <header class="page-header">
+          <div>
+            <p class="eyebrow"><span></span> CDD PERSONNEL</p>
+            <h1 id="page-title">Leave overview</h1>
+            <p class="subtitle" id="page-description">Track leave and absences across CDD sections.</p>
+          </div>
+          <div class="period-filters">
+            <label><span data-icon="calendar"></span><select id="year" aria-label="Year"></select></label>
+            <label><span data-icon="users"></span><select id="section" aria-label="Section"><option value="">All sections</option></select></label>
+          </div>
+        </header>
+        <div id="connection-message" class="notice" role="status" hidden></div>
+        <div id="view"></div>
+      </div>
+    </main>
+  </div>
+  <dialog id="connection-dialog" aria-labelledby="connection-title">
+    <form id="connection-form">
+      <button type="button" class="button icon-button dialog-close" id="close-dialog" aria-label="Close connection settings" data-icon="close"></button>
+      <div class="dialog-mark" data-icon="sheet"></div>
+      <h2 id="connection-title">Connect Google Sheets</h2>
+      <p>Use a Google account with access to the tracker. The dashboard refreshes every 15 seconds while this tab is visible.</p>
+      <label>Google Sheets link<input id="sheet-link" required placeholder="https://docs.google.com/spreadsheets/d/…"></label>
+      <label>Google OAuth web client ID<input id="client-id" required placeholder="…apps.googleusercontent.com" autocomplete="off"></label>
+      <p class="form-hint">Use a Web application client with <code id="site-origin"></code> as an authorized JavaScript origin.</p>
+      <div class="notice" id="auth-error" role="alert" hidden></div>
+      <div class="dialog-actions">
+        <button class="button" type="button" id="disconnect" hidden>Disconnect</button>
+        <button class="button primary" type="submit">Continue with Google</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
