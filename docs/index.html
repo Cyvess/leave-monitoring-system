@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>CDD Leave Monitor</title>
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=leave-calendar">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=leave-calendar"></script>
 </head>
 <body>
   <div class="shell">
@@ -54,6 +54,14 @@
       </div>
     </main>
   </div>
+  <dialog id="date-dialog" class="date-dialog" aria-labelledby="date-dialog-title" aria-describedby="date-dialog-date">
+    <button type="button" class="button icon-button dialog-close" id="close-date-dialog" aria-label="Close leave details" data-icon="close" autofocus></button>
+    <div class="date-dialog-heading">
+      <h2 id="date-dialog-title">Employees on leave</h2>
+      <p id="date-dialog-date"></p>
+    </div>
+    <div id="date-dialog-content"></div>
+  </dialog>
   <dialog id="connection-dialog" aria-labelledby="connection-title">
     <form id="connection-form">
       <button type="button" class="button icon-button dialog-close" id="close-dialog" aria-label="Close connection settings" data-icon="close"></button>

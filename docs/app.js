@@ -5,6 +5,7 @@ const REFRESH_MS = 15000;
 const SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly';
 const PAGE_SIZE = 12;
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const PAGE = {
   overview: ['Overview', 'Leave overview', 'Track leave and absences across CDD sections.'],
   log: ['Leave log', 'Leave log', 'See the individual calendar marks recorded in the tracker.'],
@@ -25,6 +26,8 @@ const ICON = {
   check: '<path d="m5 12 4 4L19 6"/>',
   search: '<circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/>',
   arrow: '<path d="M4 12h15m-6-5 5 5-5 5"/>',
+  previous: '<path d="m15 6-6 6 6 6"/>',
+  next: '<path d="m9 6 6 6-6 6"/>',
 };
 
 const $ = id => document.getElementById(id);
@@ -33,13 +36,17 @@ const escapes = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => escapes[char]);
 const safeColor = value => /^#[\da-f]{6}$/i.test(value) ? value : '#8683ef';
 const plural = (count, singular) => `${count} ${count === 1 ? singular : singular === 'entry' ? 'entries' : singular + 's'}`;
+const isAbsence = record => record.type.toLowerCase() === 'absent';
 const format = new Intl.NumberFormat('en-PH', { maximumFractionDigits: 2 });
 const dates = new Intl.DateTimeFormat('en-PH', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' });
+const fullDate = new Intl.DateTimeFormat('en-PH', { timeZone: 'UTC', dateStyle: 'full' });
+const monthName = new Intl.DateTimeFormat('en-PH', { timeZone: 'UTC', month: 'long', year: 'numeric' });
 const time = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit', second: '2-digit' });
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' });
 const state = {
   data: preview, isDemo: true, year: preview.years[0].year, section: '',
   view: 'overview', search: '', type: '', page: 0, token: '', sheet: '',
+  calendarMonth: null, calendarDate: '',
   deadline: 0, timer: 0, controller: null, loading: false, error: '', failures: 0,
 };
 
@@ -51,6 +58,7 @@ function selectedYear() {
   const years = [...state.data.years].sort((a, b) => b.year - a.year);
   const preferred = years.find(item => item.year === Number(today.format(new Date()).slice(0, 4))) || years[0];
   const year = years.find(item => item.year === state.year) || preferred;
+  if (year.year !== state.year) state.calendarMonth = null;
   state.year = year.year;
   populate($('year'), years.map(item => [item.year, item.year]), state.year);
   const sections = [...new Set(year.employees.map(person => person.section))].sort();
@@ -62,6 +70,7 @@ function selectedYear() {
 function selectView() {
   const requested = location.hash.slice(1);
   state.view = Object.hasOwn(PAGE, requested) ? requested : 'overview';
+  if (state.view !== 'overview' && $('date-dialog').open) $('date-dialog').close();
   state.search = '';
   state.type = '';
   state.page = 0;
@@ -112,6 +121,7 @@ function render() {
     $(restore).focus({ preventScroll: true });
     if (selection) $(restore).setSelectionRange(...selection);
   }
+  if (state.calendarDate) renderDateDialog(year, records);
   renderConnection();
 }
 
@@ -124,12 +134,12 @@ function metric(label, amount, detail, symbol, tone = '') {
 
 function overview(year, employees, records) {
   const hours = records.reduce((sum, record) => sum + (record.hours || 0), 0);
-  const absences = records.filter(record => record.type.toLowerCase() === 'absent');
+  const leave = records.filter(record => !isAbsence(record));
   const markedEmployees = new Set(records.map(record => record.employeeId)).size;
   return `<div class="metrics">
     ${metric('Calendar marks', records.length, 'Leave and absence entries', 'calendar')}
-    ${metric('Full-day leave', records.filter(record => record.hours === null && record.type.toLowerCase() !== 'absent').length, `${format.format(hours)} partial hours across all marks`, 'check', 'green')}
-    ${metric('Absence marks', absences.length, 'Cells marked Absent', 'clock', 'amber')}
+    ${metric('Full-day leave', leave.filter(record => record.hours === null).length, `${format.format(hours)} partial hours across all marks`, 'check', 'green')}
+    ${metric('Absence marks', records.length - leave.length, 'Cells marked Absent', 'clock', 'amber')}
     ${metric('Employees tracked', employees.length, `${plural(markedEmployees, 'employee')} with a mark`, 'users', 'blue')}
   </div>
   <div class="charts">
@@ -137,12 +147,78 @@ function overview(year, employees, records) {
     <p class="card-detail">Calendar marks per month in ${year.year}</p>${monthlyChart(records, year.dates)}</section>
     <section class="card chart-card"><h2 class="card-title">Leave and absence types</h2>
     <p class="card-detail">Calendar marks by category</p>${typeChart(records)}</section>
+    <section class="card chart-card calendar-card" aria-labelledby="leave-calendar-title">
+      <h2 class="card-title" id="leave-calendar-title">Leave calendar</h2>
+      <p class="card-detail">Select a date to see who’s on leave.</p>
+      ${leaveCalendar(year, leave)}
+    </section>
   </div>
   <section class="card">
     <div class="table-head"><div><h2 class="card-title">Latest calendar entries</h2>
     <p class="card-detail">By leave date</p></div><a class="button" href="#log">View leave log ${icon('arrow')}</a></div>
     ${entryTable(records.slice(0, 5), year.sheetId)}
   </section>`;
+}
+
+function leaveCalendar(year, leave) {
+  const currentDate = today.format(new Date());
+  const currentYear = Number(currentDate.slice(0, 4));
+  const currentMonth = Number(currentDate.slice(5, 7));
+  state.calendarMonth ??= year.year === currentYear ? currentMonth : (year.dates[0]?.month || 1);
+  const month = state.calendarMonth;
+  const offset = new Date(Date.UTC(year.year, month - 1, 1)).getUTCDay();
+  const length = new Date(Date.UTC(year.year, month, 0)).getUTCDate();
+  const coverage = new Map(year.dates.map(day => [day.date, day]));
+  const counts = new Map();
+  for (const entry of leave) counts.set(entry.date, (counts.get(entry.date) || 0) + 1);
+
+  const options = MONTH_LABELS.map((_, index) => {
+    const value = index + 1;
+    return `<option value="${value}" ${value === month ? 'selected' : ''}>
+      ${monthName.format(new Date(Date.UTC(year.year, index, 1)))}
+    </option>`;
+  }).join('');
+  const weekdays = WEEKDAYS.map(day => `<abbr title="${day}">${day.slice(0, 3)}</abbr>`).join('');
+  const days = Array.from({ length }, (_, index) => {
+    const day = index + 1;
+    const date = new Date(Date.UTC(year.year, month - 1, day));
+    const iso = date.toISOString().slice(0, 10);
+    const trackerDay = coverage.get(iso);
+    const count = counts.get(iso) || 0;
+    const status = count ? plural(count, 'leave record') : trackerDay?.holiday ? 'Holiday' : trackerDay ? 'No leave recorded' : 'No calendar data';
+    const label = `${fullDate.format(date)} — ${status}`;
+    return `<button class="calendar-day" type="button" id="day-${iso}" data-date="${iso}"
+      data-availability="${count ? 'leave' : trackerDay?.holiday ? 'holiday' : trackerDay ? 'empty' : 'untracked'}"
+      aria-label="${escape(label)}" title="${escape(label)}" aria-haspopup="dialog"
+      ${iso === currentDate ? 'aria-current="date"' : ''}>${day}</button>`;
+  }).join('');
+
+  return `<div class="calendar-controls">
+    <button class="button icon-button" type="button" id="calendar-prev" data-calendar-step="-1"
+      aria-label="Previous month" ${month === 1 ? 'disabled' : ''}>${icon('previous')}</button>
+    <select id="calendar-month" aria-label="Calendar month">${options}</select>
+    <button class="button icon-button" type="button" id="calendar-next" data-calendar-step="1"
+      aria-label="Next month" ${month === 12 ? 'disabled' : ''}>${icon('next')}</button>
+  </div>
+  <div class="calendar-grid">
+    ${weekdays}
+    ${'<span aria-hidden="true"></span>'.repeat(offset)}${days}
+  </div>
+  <p class="calendar-key"><i class="dot" aria-hidden="true"></i> Leave recorded</p>`;
+}
+
+function renderDateDialog(year, records) {
+  const iso = state.calendarDate;
+  const trackerDay = year.dates.find(day => day.date === iso);
+  const leave = records.filter(record => record.date === iso && !isAbsence(record))
+    .sort((a, b) => a.employee.name.localeCompare(b.employee.name));
+  const emptyMessage = !trackerDay ? 'The tracker has no verified calendar data for this date.'
+    : trackerDay.holiday ? 'This date is marked as a holiday in the tracker.'
+    : state.section ? `No leave recorded in ${state.section} on this date.` : 'No leave recorded on this date.';
+  $('date-dialog-date').textContent = fullDate.format(new Date(iso));
+  $('date-dialog-content').innerHTML = table(['Employee', 'Section', 'Leave type'], leave.map(record => [
+    employeeCell(record.employee), escape(record.employee.section), leaveTypeBadge(record),
+  ]), emptyMessage);
 }
 
 function monthlyChart(records, calendar) {
@@ -202,10 +278,14 @@ function table(headers, rows, message) {
     </tr></thead><tbody>${rows.map(row => '<tr>' + row.map(cell => `<td>${cell}</td>`).join('') + '</tr>').join('')}</tbody></table></div>`;
 }
 
+function leaveTypeBadge(record) {
+  return `<span class="badge"><i class="dot" style="--dot:${safeColor(record.color)}"></i>${escape(record.type)}</span>`;
+}
+
 function entryTable(records, sheetId) {
   return table(['Employee', 'Section', 'Leave type', 'Date', 'Amount', 'Sheet cell'], records.map(record => [
     employeeCell(record.employee), escape(record.employee.section),
-    `<span class="badge"><i class="dot" style="--dot:${safeColor(record.color)}"></i>${escape(record.type)}</span>`,
+    leaveTypeBadge(record),
     dates.format(new Date(record.date)),
     record.hours === null ? '1 day' : `${format.format(record.hours)} ${record.hours === 1 ? 'hour' : 'hours'}`,
     cellLink(sheetId, record.cell),
@@ -297,6 +377,7 @@ async function sync() {
     const changed = state.isDemo || nextYears !== JSON.stringify(state.data.years);
     if (state.isDemo) {
       state.year = Number(today.format(new Date()).slice(0, 4));
+      state.calendarMonth = null;
       state.page = 0;
     }
     state.data = snapshot;
@@ -326,6 +407,7 @@ function resetConnection() {
   clearTimeout(state.timer);
   Object.assign(state, {
     data: preview, isDemo: true, year: preview.years[0].year, section: '', page: 0,
+    calendarMonth: null,
     sheet: '', token: '', error: '', failures: 0, controller: null, loading: false,
   });
   render();
@@ -379,6 +461,13 @@ document.querySelectorAll('[data-connect]').forEach(button => button.addEventLis
   $('connection-dialog').showModal();
 }));
 $('close-dialog').addEventListener('click', () => $('connection-dialog').close());
+$('close-date-dialog').addEventListener('click', () => $('date-dialog').close());
+$('date-dialog').addEventListener('close', () => {
+  const trigger = $(`day-${state.calendarDate}`);
+  state.calendarDate = '';
+  $('date-dialog-content').replaceChildren();
+  trigger?.focus({ preventScroll: true });
+});
 $('disconnect').addEventListener('click', () => {
   resetConnection();
   $('connection-dialog').close();
@@ -387,6 +476,7 @@ $('connection-form').addEventListener('submit', connect);
 $('refresh').addEventListener('click', () => { clearTimeout(state.timer); sync(); });
 $('year').addEventListener('change', event => {
   state.year = Number(event.target.value);
+  state.calendarMonth = null;
   state.type = '';
   state.page = 0;
   render();
@@ -403,12 +493,31 @@ $('view').addEventListener('input', event => {
   render();
 });
 $('view').addEventListener('change', event => {
+  if (event.target.id === 'calendar-month') {
+    state.calendarMonth = Number(event.target.value);
+    render();
+    return;
+  }
   if (event.target.id !== 'type') return;
   state.type = event.target.value;
   state.page = 0;
   render();
 });
 $('view').addEventListener('click', event => {
+  const day = event.target.closest('[data-date]');
+  if (day) {
+    state.calendarDate = day.dataset.date;
+    render();
+    $('date-dialog').showModal();
+    return;
+  }
+  const month = event.target.closest('[data-calendar-step]');
+  if (month) {
+    state.calendarMonth += Number(month.dataset.calendarStep);
+    render();
+    if ($(month.id).disabled) $('calendar-month').focus();
+    return;
+  }
   const page = event.target.closest('[data-page]');
   if (!page) return;
   state.page += Number(page.dataset.page);
