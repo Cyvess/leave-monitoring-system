@@ -413,6 +413,65 @@ tbody tr:hover { background: #f0f9f8; }
 .empty { padding: 28px 19px; color: var(--muted); font-size: 13px; }
 .notice { margin-bottom: 14px; padding: 11px 13px; border: 1px solid #eadcbd; border-radius: 10px; background: #fff7e8; color: #6a491b; font-size: 13px; line-height: 1.45; }
 
+@property --refresh-complete {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 25%;
+}
+.refresh-progress {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: #10384a29;
+  backdrop-filter: blur(2px);
+  pointer-events: none;
+}
+.refresh-panel {
+  display: grid;
+  width: min(260px, 100%);
+  justify-items: center;
+  gap: 6px;
+  padding: 21px 14px 18px;
+  border: 1px solid #d1e7ee;
+  border-radius: var(--radius);
+  background: linear-gradient(140deg, #f0fbf5, #fff 47%, #eef7fc);
+  box-shadow: 0 16px 55px #11384e32;
+  text-align: center;
+}
+.refresh-ring {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  width: 77px;
+  aspect-ratio: 1;
+  place-items: center;
+  margin-bottom: 5px;
+  border-radius: 50%;
+  background: conic-gradient(#169774, #2477bf var(--refresh-complete), #e0edf1 0);
+  color: #164e66;
+  font-size: 19px;
+  font-weight: 750;
+  letter-spacing: -.035em;
+  font-variant-numeric: tabular-nums;
+  transition: --refresh-complete 240ms ease-out;
+}
+.refresh-ring::before {
+  position: absolute;
+  z-index: -1;
+  inset: 6px;
+  border-radius: inherit;
+  background: var(--white);
+  content: "";
+}
+.refresh-title { color: var(--ink); font-size: 14px; font-weight: 710; }
+.refresh-stage { color: var(--muted); font-size: 12px; line-height: 1.4; }
+@media (prefers-reduced-motion: reduce) {
+  .refresh-ring { transition: none; }
+}
+
 dialog { width: min(460px, calc(100% - 24px)); padding: 24px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); box-shadow: 0 25px 75px #0c223b50; }
 dialog::backdrop { background: #0b2e4380; backdrop-filter: blur(3px); }
 dialog h2 { font-size: 23px; letter-spacing: -.04em; }

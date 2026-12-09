@@ -1,6 +1,7 @@
-import { readTracker } from './feed.js';
+import { readTracker } from './feed.js?v=refresh-progress';
 
-const REFRESH_MS = 15000;
+const REFRESH_MS = 5000;
+const RETRY_MS = 15000;
 const PAGE_SIZE = 12;
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -47,7 +48,7 @@ const state = {
   data: null, year: null, section: '',
   view: 'overview', search: '', type: '', page: 0,
   calendarMonth: null, calendarDate: '',
-  timer: 0, loading: false, error: '', failures: 0,
+  timer: 0, progressTimer: 0, loading: false, error: '', failures: 0,
 };
 
 function populate(element, options, selected) {
@@ -79,12 +80,12 @@ function selectView() {
 
 function renderSyncStatus() {
   const status = $('sync-status');
-  const label = state.error ? 'Live update delayed' : state.data ? 'Google Sheets live' : 'Loading leave data…';
+  const label = state.error ? 'Live update delayed' : state.data ? 'Google Sheets live' : 'Google Sheets';
   const lastRead = state.data ? `Last read ${time.format(new Date(state.data.syncedAt))}` : '';
   status.dataset.status = state.error ? 'stale' : state.data ? 'live' : 'loading';
   if (status.lastElementChild.textContent !== label) status.lastElementChild.textContent = label;
   status.title = lastRead ? `${lastRead} (Manila)` : '';
-  $('side-status').textContent = lastRead || label;
+  $('side-status').textContent = lastRead || (state.error ? label : 'Awaiting first read');
   $('refresh').disabled = state.loading;
   $('connection-message').hidden = !state.error;
   $('connection-message').textContent = state.error;
@@ -378,22 +379,43 @@ function issuesPage(year) {
 function schedule() {
   clearTimeout(state.timer);
   if (document.hidden) return;
-  const delay = state.failures ? Math.min(60000, REFRESH_MS * 2 ** (state.failures - 1)) : REFRESH_MS;
+  const delay = state.failures ? Math.min(60000, RETRY_MS * 2 ** (state.failures - 1)) : REFRESH_MS;
   state.timer = setTimeout(sync, delay);
 }
 
-async function sync() {
+function updateRefreshProgress(percent, stage) {
+  const ring = $('refresh-ring');
+  ring.style.setProperty('--refresh-complete', `${percent}%`);
+  ring.setAttribute('aria-valuenow', percent);
+  $('refresh-percentage').textContent = `${percent}%`;
+  $('refresh-stage').textContent = stage;
+}
+
+async function sync({ showProgress = false } = {}) {
   if (state.loading) return;
   state.loading = true;
+  const progress = $('refresh-progress');
+  if (showProgress) {
+    clearTimeout(state.progressTimer);
+    updateRefreshProgress(25, 'Fetching leave data…');
+    progress.hidden = false;
+  }
   renderSyncStatus();
   try {
-    const snapshot = await readTracker(AbortSignal.timeout(20000));
+    const readProgress = showProgress ? () => updateRefreshProgress(50, 'Reading the response…') : undefined;
+    const snapshot = await readTracker(AbortSignal.timeout(20000), readProgress);
+    if (showProgress) updateRefreshProgress(75, 'Updating the dashboard…');
     const changed = !state.data || JSON.stringify(snapshot.years) !== JSON.stringify(state.data.years);
     state.data = snapshot;
     state.failures = 0;
     state.error = '';
     if (changed) render();
+    if (showProgress) {
+      updateRefreshProgress(100, 'Dashboard updated');
+      state.progressTimer = setTimeout(() => { progress.hidden = true; }, 460);
+    }
   } catch (err) {
+    if (showProgress) progress.hidden = true;
     state.failures++;
     state.error = err.name === 'TypeError' || err.name === 'TimeoutError'
       ? 'Could not reach the leave feed.' : err.message;
@@ -414,7 +436,10 @@ $('date-dialog').addEventListener('close', () => {
   $('date-dialog-content').replaceChildren();
   trigger?.focus({ preventScroll: true });
 });
-$('refresh').addEventListener('click', () => { clearTimeout(state.timer); sync(); });
+$('refresh').addEventListener('click', () => {
+  clearTimeout(state.timer);
+  sync({ showProgress: true });
+});
 $('year').addEventListener('change', event => {
   state.year = Number(event.target.value);
   state.calendarMonth = null;
@@ -470,4 +495,4 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('hashchange', selectView);
 selectView();
-sync();
+sync({ showProgress: true });

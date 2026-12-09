@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>CDD Leave Monitor</title>
-  <link rel="stylesheet" href="./styles.css?v=green-blue">
-  <script type="module" src="./app.js?v=green-blue"></script>
+  <link rel="stylesheet" href="./styles.css?v=refresh-progress">
+  <script type="module" src="./app.js?v=refresh-progress"></script>
 </head>
 <body>
   <div class="shell">
@@ -23,14 +23,14 @@
       </nav>
       <div class="sidebar-footer">
         <div class="source-mark" data-icon="sheet"></div>
-        <div><strong>Google Sheets</strong><small id="side-status">Loading leave data…</small></div>
+        <div><strong>Google Sheets</strong><small id="side-status">Awaiting first read</small></div>
       </div>
     </aside>
     <main>
       <div class="topbar">
         <div class="breadcrumb"><span>Leave Monitor</span><span class="breadcrumb-divider" aria-hidden="true"></span><strong id="breadcrumb">Overview</strong></div>
         <div class="top-actions">
-          <span id="sync-status" class="connection-status" role="status"><i></i><span>Loading leave data…</span></span>
+          <span id="sync-status" class="connection-status" role="status"><i></i><span>Google Sheets</span></span>
           <button id="refresh" class="button icon-button" type="button" title="Refresh now" aria-label="Refresh now" data-icon="refresh" disabled></button>
         </div>
       </div>
@@ -49,6 +49,16 @@
         <div id="view"></div>
       </div>
     </main>
+  </div>
+  <div class="refresh-progress" id="refresh-progress" hidden>
+    <div class="refresh-panel">
+      <div class="refresh-ring" id="refresh-ring" role="progressbar" aria-label="Dashboard refresh"
+        aria-valuemin="0" aria-valuemax="100" aria-valuenow="25">
+        <span id="refresh-percentage" aria-hidden="true">25%</span>
+      </div>
+      <p class="refresh-title">Refreshing dashboard</p>
+      <p class="refresh-stage" id="refresh-stage" role="status">Fetching leave data…</p>
+    </div>
   </div>
   <dialog id="date-dialog" class="date-dialog" aria-labelledby="date-dialog-title" aria-describedby="date-dialog-date">
     <button type="button" class="button icon-button dialog-close" id="close-date-dialog" aria-label="Close leave details" data-icon="close" autofocus></button>

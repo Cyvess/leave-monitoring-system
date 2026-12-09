@@ -1,7 +1,8 @@
 const MONTHS = 'january february march april may june july august september october november december'.split(' ');
 const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const GRID_FIELDS = 'sheets(properties(title),data(rowData(values(formattedValue,effectiveFormat(backgroundColor)))))';
-const CACHE_KEY = 'public-leave-feed-v1';
+const CACHE_KEY = 'public-leave-feed-v2';
+const CACHE_SECONDS = 5;
 
 function doGet() {
   try {
@@ -14,7 +15,7 @@ function doGet() {
       const refreshed = cache.get(CACHE_KEY);
       if (refreshed) return json_(refreshed);
       const payload = JSON.stringify(readTracker_());
-      if (Utilities.newBlob(payload).getBytes().length < 95000) cache.put(CACHE_KEY, payload, 12);
+      if (Utilities.newBlob(payload).getBytes().length < 95000) cache.put(CACHE_KEY, payload, CACHE_SECONDS);
       return json_(payload);
     } finally {
       lock.releaseLock();
