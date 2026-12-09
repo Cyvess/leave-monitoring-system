@@ -1,6 +1,6 @@
 # CDD Leave Monitor
 
-A static GitHub Pages dashboard for the CDD Leave Tracker in Google Sheets. Staff maintain the tracker in Sheets. The dashboard checks for updates every five seconds while its tab is visible, and retries more slowly if a request fails. The first load and manual refresh show a centered progress ring. Automatic refreshes run in the background, including when you return to the tab.
+A static GitHub Pages dashboard for the CDD Leave Tracker in Google Sheets. Staff maintain the tracker in Sheets. The dashboard checks for updates every five seconds while its tab is visible, and retries more slowly if a request fails. The first load and manual refresh show a centered progress ring. If the first request fails before any data loads, the dashboard retries once before showing the refresh screen. Automatic refreshes run in the background, including when you return to the tab.
 
 The public dashboard reads a Google Apps Script feed automatically. GitHub Pages hosts the website files, and Google Sheets is the only data store. The feed returns the calendar, employee names, sections, leave and absence marks, and data-quality messages. The spreadsheet ID stays in the script configuration.
 

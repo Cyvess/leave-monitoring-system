@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>CDD Leave Monitor</title>
-  <link rel="stylesheet" href="./styles.css?v=refresh-progress">
-  <script type="module" src="./app.js?v=refresh-progress"></script>
+  <link rel="stylesheet" href="./styles.css?v=load-recovery">
+  <script type="module" src="./app.js?v=load-recovery"></script>
 </head>
 <body>
   <div class="shell">
@@ -46,6 +46,16 @@
           </div>
         </header>
         <div id="connection-message" class="notice" role="status" hidden></div>
+        <section class="load-error" id="load-error" aria-labelledby="load-error-title" hidden>
+          <div class="load-error-card">
+            <span class="load-error-icon" aria-hidden="true">😞</span>
+            <h2 id="load-error-title">Oops! Please try refreshing again!</h2>
+            <p role="status">The leave data couldn’t load. The dashboard will keep trying automatically.</p>
+            <button type="button" class="button load-error-refresh" id="retry-load">
+              <span data-icon="refresh"></span> Refresh dashboard
+            </button>
+          </div>
+        </section>
         <div id="view"></div>
       </div>
     </main>

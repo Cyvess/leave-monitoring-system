@@ -2,6 +2,7 @@ import { readTracker } from './feed.js?v=refresh-progress';
 
 const REFRESH_MS = 5000;
 const RETRY_MS = 15000;
+const LOAD_RETRY_MS = 1000;
 const PAGE_SIZE = 12;
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -87,7 +88,9 @@ function renderSyncStatus() {
   status.title = lastRead ? `${lastRead} (Manila)` : '';
   $('side-status').textContent = lastRead || (state.error ? label : 'Awaiting first read');
   $('refresh').disabled = state.loading;
-  $('connection-message').hidden = !state.error;
+  $('retry-load').disabled = state.loading;
+  $('load-error').hidden = Boolean(state.data || !state.error);
+  $('connection-message').hidden = !state.data || !state.error;
   $('connection-message').textContent = state.error;
 }
 
@@ -391,6 +394,21 @@ function updateRefreshProgress(percent, stage) {
   $('refresh-stage').textContent = stage;
 }
 
+async function loadSnapshot(showProgress) {
+  const onResponse = showProgress ? () => updateRefreshProgress(50, 'Reading the response…') : undefined;
+  const request = readTracker(AbortSignal.timeout(20000), onResponse);
+  if (!showProgress || state.data) return request;
+
+  const startupDeadline = AbortSignal.timeout(32000);
+  try {
+    return await request;
+  } catch {
+    updateRefreshProgress(25, 'Trying Google Sheets again…');
+    await new Promise(resolve => setTimeout(resolve, LOAD_RETRY_MS));
+    return readTracker(startupDeadline, onResponse);
+  }
+}
+
 async function sync({ showProgress = false } = {}) {
   if (state.loading) return;
   state.loading = true;
@@ -402,8 +420,7 @@ async function sync({ showProgress = false } = {}) {
   }
   renderSyncStatus();
   try {
-    const readProgress = showProgress ? () => updateRefreshProgress(50, 'Reading the response…') : undefined;
-    const snapshot = await readTracker(AbortSignal.timeout(20000), readProgress);
+    const snapshot = await loadSnapshot(showProgress);
     if (showProgress) updateRefreshProgress(75, 'Updating the dashboard…');
     const changed = !state.data || JSON.stringify(snapshot.years) !== JSON.stringify(state.data.years);
     state.data = snapshot;
@@ -419,8 +436,7 @@ async function sync({ showProgress = false } = {}) {
     state.failures++;
     state.error = err.name === 'TypeError' || err.name === 'TimeoutError'
       ? 'Could not reach the leave feed.' : err.message;
-    state.error += state.data ? ' Showing the last successful read while the dashboard retries.'
-      : ' The dashboard will retry automatically.';
+    if (state.data) state.error += ' Showing the last successful read while the dashboard retries.';
   } finally {
     state.loading = false;
     renderSyncStatus();
@@ -436,10 +452,13 @@ $('date-dialog').addEventListener('close', () => {
   $('date-dialog-content').replaceChildren();
   trigger?.focus({ preventScroll: true });
 });
-$('refresh').addEventListener('click', () => {
+function refreshDashboard() {
   clearTimeout(state.timer);
   sync({ showProgress: true });
-});
+}
+
+$('refresh').addEventListener('click', refreshDashboard);
+$('retry-load').addEventListener('click', refreshDashboard);
 $('year').addEventListener('change', event => {
   state.year = Number(event.target.value);
   state.calendarMonth = null;

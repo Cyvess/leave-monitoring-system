@@ -92,7 +92,7 @@ svg { display: block; width: 18px; height: 18px; flex: none; }
 }
 .source-mark { display: grid; width: 35px; height: 35px; place-items: center; flex: none; border-radius: 9px; background: #9febd521; color: #86edcc; }
 
-main { min-width: 0; }
+main { display: flex; flex-direction: column; min-width: 0; }
 .topbar {
   display: flex;
   align-items: center;
@@ -146,8 +146,11 @@ main { min-width: 0; }
 .table-action { border-color: #cfe7e8; background: #eef8f8; color: #0a6573; }
 
 .content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
   max-width: 1570px;
-  min-height: calc(100dvh - 64px);
   margin: 0 auto;
   padding: 25px 32px 44px;
 }
@@ -413,6 +416,56 @@ tbody tr:hover { background: #f0f9f8; }
 .empty { padding: 28px 19px; color: var(--muted); font-size: 13px; }
 .notice { margin-bottom: 14px; padding: 11px 13px; border: 1px solid #eadcbd; border-radius: 10px; background: #fff7e8; color: #6a491b; font-size: 13px; line-height: 1.45; }
 
+.load-error {
+  display: grid;
+  flex: 1;
+  min-height: 330px;
+  place-items: center;
+  padding: 20px 8px;
+  text-align: center;
+}
+.load-error-card {
+  display: grid;
+  width: min(100%, 450px);
+  justify-items: center;
+  gap: 12px;
+  padding: 26px clamp(16px, 4vw, 32px) 28px;
+  border: 1px solid #d4e8ed;
+  border-radius: var(--radius);
+  background: linear-gradient(145deg, #effaf5, #fff 52%, #f1f8fd);
+  box-shadow: 0 8px 24px #123f4e14;
+}
+.load-error-icon {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  place-items: center;
+  border: 1px solid #d1ebeb;
+  border-radius: 19px;
+  background: #e7f6f6;
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", sans-serif;
+  font-size: 35px;
+  line-height: 1;
+}
+.load-error-card h2 {
+  font-size: clamp(23px, 2.5vw, 30px);
+  font-weight: 750;
+  letter-spacing: -.048em;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+.load-error-card p { max-width: 285px; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.load-error-refresh {
+  min-height: 44px;
+  margin-top: 3px;
+  padding-inline: 15px;
+  border-color: #126777;
+  background: linear-gradient(105deg, #117455, #206baa);
+  color: #fff;
+  font-size: 13.5px;
+}
+.load-error-refresh:hover { border-color: #125572; background: linear-gradient(105deg, #0d6449, #175a92); }
+
 @property --refresh-complete {
   syntax: "<percentage>";
   inherits: false;
@@ -498,7 +551,7 @@ dialog p { color: var(--muted); font-size: 13px; line-height: 1.45; }
   .calendar-controls, .calendar-grid { width: 100%; max-width: 440px; }
 }
 @media (max-width: 860px) {
-  .shell { grid-template-columns: 1fr; }
+  .shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   .sidebar { position: static; height: auto; padding: 13px 16px 11px; }
   .sidebar-footer { display: none; }
   .brand { padding: 0; }
@@ -553,6 +606,9 @@ dialog p { color: var(--muted); font-size: 13px; line-height: 1.45; }
   .recent-card :is(td, th):nth-child(n + 5), .recent-card .avatar { display: none; }
   .recent-card .badge { gap: 4px; padding-inline: 4px; font-size: 10px; }
   .recent-card .badge .dot { width: 6px; height: 6px; }
+  .load-error { min-height: 0; padding: 8px 4px 0; }
+  .load-error-card { gap: 10px; padding: 20px 15px; }
+  .load-error-icon { width: 52px; height: 52px; border-radius: 15px; font-size: 29px; }
   .date-dialog table { table-layout: fixed; font-size: 12px; }
   .date-dialog td, .date-dialog th { padding-inline: 7px; }
   .date-dialog .avatar { display: none; }
