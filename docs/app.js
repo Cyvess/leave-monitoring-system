@@ -4,6 +4,7 @@ const REFRESH_MS = 15000;
 const PAGE_SIZE = 12;
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const LEAVE_COLORS = ['#12a375', '#2ab87d', '#70c9a0', '#087f80', '#16abc0', '#2687d4', '#185fa8', '#194477'];
 const PAGE = {
   overview: ['Overview', 'Leave overview', 'Track leave and absences across CDD sections.'],
   log: ['Leave log', 'Leave log', 'See the individual calendar marks recorded in the tracker.'],
@@ -25,13 +26,15 @@ const ICON = {
   arrow: '<path d="M4 12h15m-6-5 5 5-5 5"/>',
   previous: '<path d="m15 6-6 6 6 6"/>',
   next: '<path d="m9 6 6 6-6 6"/>',
+  chart: '<path d="M4 4v15a1 1 0 0 0 1 1h15M8 16v-4m4 4V7m4 9v-6m4 6V5"/>',
+  pie: '<path d="M12 3v9h9a9 9 0 1 1-9-9Zm4 0v5h5a7 7 0 0 0-5-5Z"/>',
 };
 
 const $ = id => document.getElementById(id);
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
 const escapes = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => escapes[char]);
-const safeColor = value => /^#[\da-f]{6}$/i.test(value) ? value : '#8683ef';
+const safeColor = value => /^#[\da-f]{6}$/i.test(value) ? value : '#287c9e';
 const plural = (count, singular) => `${count} ${count === 1 ? singular : singular === 'entry' ? 'entries' : singular + 's'}`;
 const isAbsence = record => record.type.toLowerCase() === 'absent';
 const format = new Intl.NumberFormat('en-PH', { maximumFractionDigits: 2 });
@@ -107,8 +110,10 @@ function render() {
 
   const employees = year.employees.filter(person => !state.section || person.section === state.section);
   const byId = new Map(employees.map(person => [person.id, person]));
+  const colors = new Map(year.types.map(({ label }, index) => [label, LEAVE_COLORS[index % LEAVE_COLORS.length]]));
   const records = year.entries.filter(entry => byId.has(entry.employeeId)).map(entry =>
-    ({ ...entry, employee: byId.get(entry.employeeId) })).sort((a, b) => b.date.localeCompare(a.date));
+    ({ ...entry, color: colors.get(entry.type) || '#287c9e', employee: byId.get(entry.employeeId) }))
+    .sort((a, b) => b.date.localeCompare(a.date));
   const active = document.activeElement;
   const restore = $('view').contains(active) && active.id;
   const selection = restore && active.tagName === 'INPUT' ? [active.selectionStart, active.selectionEnd] : null;
@@ -126,11 +131,19 @@ function render() {
   renderSyncStatus();
 }
 
-function metric(label, amount, detail, symbol, tone = '') {
-  return `<article class="card metric">
-    <div class="metric-head"><span class="metric-icon ${tone}">${icon(symbol)}</span>${label}</div>
-    <p class="metric-value">${format.format(amount)}</p><p class="metric-detail">${detail}</p>
+function metric(label, amount, detail, symbol, tone) {
+  return `<article class="card metric metric--${tone}">
+    <div class="metric-head"><h2>${label}</h2><span class="metric-icon">${icon(symbol)}</span></div>
+    <p class="metric-value">${format.format(amount)}</p>
+    <p class="metric-detail">${detail}</p>
   </article>`;
+}
+
+function chartHeading(id, title, detail, symbol) {
+  return `<header class="chart-heading">
+    <div><h2 class="card-title" id="${id}">${title}</h2><p class="card-detail">${detail}</p></div>
+    <span class="chart-icon">${icon(symbol)}</span>
+  </header>`;
 }
 
 function overview(year, employees, records) {
@@ -138,25 +151,28 @@ function overview(year, employees, records) {
   const leave = records.filter(record => !isAbsence(record));
   const markedEmployees = new Set(records.map(record => record.employeeId)).size;
   return `<div class="metrics">
-    ${metric('Calendar marks', records.length, 'Leave and absence entries', 'calendar')}
-    ${metric('Full-day leave', leave.filter(record => record.hours === null).length, `${format.format(hours)} partial hours across all marks`, 'check', 'green')}
-    ${metric('Absence marks', records.length - leave.length, 'Cells marked Absent', 'clock', 'amber')}
+    ${metric('Calendar marks', records.length, 'Leave and absence entries', 'calendar', 'green')}
+    ${metric('Full-day leave', leave.filter(record => record.hours === null).length, `${format.format(hours)} partial hours across all marks`, 'check', 'teal')}
+    ${metric('Absence marks', records.length - leave.length, 'Cells marked Absent', 'clock', 'cyan')}
     ${metric('Employees tracked', employees.length, `${plural(markedEmployees, 'employee')} with a mark`, 'users', 'blue')}
   </div>
   <div class="charts">
-    <section class="card chart-card"><h2 class="card-title">Monthly activity</h2>
-    <p class="card-detail">Calendar marks per month in ${year.year}</p>${monthlyChart(records, year.dates)}</section>
-    <section class="card chart-card"><h2 class="card-title">Leave and absence types</h2>
-    <p class="card-detail">Calendar marks by category</p>${typeChart(records)}</section>
+    <section class="card chart-card activity-card" aria-labelledby="monthly-activity-title">
+      ${chartHeading('monthly-activity-title', 'Monthly activity', `Calendar marks per month in ${year.year}`, 'chart')}
+      ${monthlyChart(records, year.dates)}
+    </section>
+    <section class="card chart-card types-card" aria-labelledby="leave-types-title">
+      ${chartHeading('leave-types-title', 'Leave and absence types', 'Calendar marks by category', 'pie')}
+      ${typeChart(records)}
+    </section>
     <section class="card chart-card calendar-card" aria-labelledby="leave-calendar-title">
-      <h2 class="card-title" id="leave-calendar-title">Leave calendar</h2>
-      <p class="card-detail">Select a date to see who’s on leave.</p>
+      ${chartHeading('leave-calendar-title', 'Leave calendar', 'Select a date to see who’s on leave.', 'calendar')}
       ${leaveCalendar(year, leave)}
     </section>
   </div>
-  <section class="card">
+  <section class="card recent-card">
     <div class="table-head"><div><h2 class="card-title">Latest calendar entries</h2>
-    <p class="card-detail">By leave date</p></div><a class="button" href="#log">View leave log ${icon('arrow')}</a></div>
+    <p class="card-detail">By leave date</p></div><a class="button table-action" href="#log">View leave log ${icon('arrow')}</a></div>
     ${entryTable(records.slice(0, 5))}
   </section>`;
 }
@@ -227,15 +243,26 @@ function monthlyChart(records, calendar) {
   const covered = new Set(calendar.map(day => day.month));
   records.forEach(record => counts[Number(record.date.slice(5, 7)) - 1]++);
   const peak = Math.max(...counts);
-  const tick = Math.max(1, Math.ceil(peak / 4));
+  const roughTick = Math.max(1, peak / 4);
+  const magnitude = 10 ** Math.floor(Math.log10(roughTick));
+  const tick = [1, 2, 2.5, 5, 10].map(step => step * magnitude)
+    .find(step => Number.isInteger(step) && step >= roughTick);
   return `<div class="plot">
     <div class="axis" aria-hidden="true">${[4, 3, 2, 1, 0].map(i => `<span>${i * tick}</span>`).join('')}</div>
     <div class="bars"><div class="gridlines" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
     ${counts.map((count, index) => {
-      const label = covered.has(index + 1) ? `${MONTH_LABELS[index]}: ${plural(count, 'mark')}` : `${MONTH_LABELS[index]}: no calendar data`;
-      return `<div class="bar-group" tabindex="0" title="${label}" aria-label="${label}">
-        <div class="bar-track"><span class="bar-fill ${count === peak && count ? 'peak' : ''}" style="height:${count / (4 * tick) * 100}%"></span></div>
-        <span>${MONTH_LABELS[index]}</span></div>`;
+      const hasData = covered.has(index + 1);
+      const label = hasData ? `${MONTH_LABELS[index]}, ${plural(count, 'mark')}` : `${MONTH_LABELS[index]}, no calendar data`;
+      return `<div class="bar-group" id="activity-month-${index + 1}" tabindex="0" role="img"
+        aria-label="${label}" data-covered="${hasData}">
+        <div class="bar-track" aria-hidden="true">
+          ${count ? `<div class="bar-fill" data-peak="${count === peak}" style="height:${count / (4 * tick) * 100}%">
+            <span class="bar-value">${format.format(count)}</span>
+          </div>` : '<span class="bar-baseline"></span>'}
+        </div>
+        <span class="bar-label" aria-hidden="true">${MONTH_LABELS[index]}</span>
+        <span class="bar-tooltip" aria-hidden="true">${label}</span>
+      </div>`;
     }).join('')}</div></div>`;
 }
 
@@ -252,12 +279,14 @@ function typeChart(records) {
     cursor += count / records.length * 100;
     return `${color} ${start}% ${cursor}%`;
   });
-  const paint = items.length ? `conic-gradient(${bands.join(',')})` : '#e8eaf4';
-  return `<div class="breakdown"><div class="donut" style="background:${paint}" aria-hidden="true">
-    <div class="donut-inner"><strong>${records.length}</strong><small>marks</small></div>
-    </div><div class="legend">${items.length ? items.map(({ type, color, count }) =>
-      `<div class="legend-line"><i class="dot" style="--dot:${color}"></i><span>${escape(type)}</span><strong>${count}</strong></div>`
-    ).join('') : '<p>No marked dates for this selection.</p>'}</div></div>`;
+  const paint = items.length ? `conic-gradient(from -90deg, ${bands.join(',')})` : '#e5eef2';
+  return `<div class="breakdown"><div class="donut-stage"><div class="donut" style="background:${paint}">
+    <div class="donut-inner"><strong>${format.format(records.length)}</strong><small>Total marks</small></div>
+    </div></div>
+    ${items.length ? `<ul class="legend">${items.map(({ type, color, count }) =>
+      `<li class="legend-line"><i class="dot" aria-hidden="true" style="--dot:${color}"></i><span>${escape(type)}</span><strong>${format.format(count)}</strong></li>`
+    ).join('')}</ul>` : '<p class="card-detail">No marked dates for this selection.</p>'}
+    </div>`;
 }
 
 function employeeCell(person) {
