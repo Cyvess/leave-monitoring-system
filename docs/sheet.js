@@ -1,6 +1,6 @@
 const MONTHS = 'january february march april may june july august september october november december'.split(' ');
 const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-const GRID_FIELDS = 'sheets(properties(title,sheetId),merges,data(rowData(values(formattedValue,effectiveFormat(backgroundColor)))))';
+const GRID_FIELDS = 'sheets(properties(title,sheetId),data(rowData(values(formattedValue,effectiveFormat(backgroundColor)))))';
 
 export function trackerId(input) {
   const text = input.trim();
@@ -28,7 +28,7 @@ export async function readTracker(id, token, signal) {
     throw error;
   };
   const metadata = await get('', {
-    fields: 'properties(title),sheets(properties(title,sheetType,gridProperties(columnCount,rowCount)))',
+    fields: 'properties(title),sheets(properties(title,sheetType,gridProperties(columnCount,rowCount)),merges)',
   });
   const yearSheets = (metadata.sheets || []).filter(sheet => sheet.properties.sheetType === 'GRID' &&
     /^20\d{2}$/.test(sheet.properties.title));
@@ -44,11 +44,12 @@ export async function readTracker(id, token, signal) {
     return ['ranges', `'${sheet.properties.title}'!A1:${columnName(columnCount - 1)}${lastRow}`];
   });
   const grid = await get('', [...ranges, ['fields', GRID_FIELDS]]);
+  const mergesByYear = new Map(yearSheets.map(sheet => [sheet.properties.title, sheet.merges]));
   return {
     title: metadata.properties.title,
     syncedAt: new Date().toISOString(),
     url: `https://docs.google.com/spreadsheets/d/${id}/edit`,
-    years: grid.sheets.map(parseYear),
+    years: grid.sheets.map(sheet => parseYear({ ...sheet, merges: mergesByYear.get(sheet.properties.title) })),
   };
 }
 
